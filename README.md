@@ -12,7 +12,7 @@ A small, portable Windows app for drawing DXF files fast. If you know the sketch
 
 ## Get it
 
-Download `QuickSketch.exe` from the Releases page and run it.
+Download `QuickSketch.exe` from the [Releases page](https://github.com/johndeerdoe/quicksketch-dxf/releases) and run it.
 
 The app isn't code-signed, so Windows may show an "unknown publisher" warning. If you're happy to run it, choose **More info > Run anyway**. You can also build it yourself, see below.
 
@@ -40,5 +40,7 @@ When opening other DXFs, splines and ellipses become short line segments. Text a
 Run `build.bat`. It uses the C# compiler that ships with Windows, so there is nothing to install.
 
 ---
+
+Free to use and change under the [MIT license](LICENSE).
 
 Not affiliated with or endorsed by Autodesk.
