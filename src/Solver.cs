@@ -10,7 +10,7 @@ public static class Solver {
         foreach (object p in parts) {
             if (p is V) Put(l, (V)p);
             else if (p is P) { Put(l, ((P)p).X); Put(l, ((P)p).Y); }
-            else { foreach (P q in ((Ent)p).Pts) { Put(l, q.X); Put(l, q.Y); } if (p is Round) Put(l, ((Round)p).R); }
+            else { foreach (P q in ((Ent)p).Pts) { Put(l, q.X); Put(l, q.Y); } foreach (V q in ((Ent)p).Vars) Put(l, q); }
         }
         Eq e = new Eq(); e.vs = l.ToArray(); e.f = f; e.c = c; o.Add(e);
     }
@@ -30,14 +30,16 @@ public static class Solver {
         P[] p = c.p; Ent[] e = c.e; double sg = (c.f & 1) != 0 ? -1 : 1;
         switch (c.t) {
             case CT.Hor: case CT.Ver:
+                if (e.Length > 0 && e[0] is Elli) { V ax = c.t == CT.Hor ? ((Elli)e[0]).W : ((Elli)e[0]).U; Add(o, c, delegate { return ax.v; }, ax); break; }
                 P a = p.Length > 0 ? p[0] : ((Line)e[0]).a, b = p.Length > 0 ? p[1] : ((Line)e[0]).b;
                 if (c.t == CT.Hor) Add(o, c, delegate { return a.y - b.y; }, a.Y, b.Y); else Add(o, c, delegate { return a.x - b.x; }, a.X, b.X); break;
             case CT.Par: Add(o, c, delegate { return CrossN((Line)e[0], (Line)e[1], false); }, e[0], e[1]); break;
             case CT.Perp: Add(o, c, delegate { return CrossN((Line)e[0], (Line)e[1], true); }, e[0], e[1]); break;
             case CT.Eq:
                 if (e[0] is Line) Add(o, c, delegate { return ((Line)e[0]).Len - ((Line)e[1]).Len; }, e[0], e[1]);
-                else { V r0 = ((Round)e[0]).R, r1 = ((Round)e[1]).R; Add(o, c, delegate { return r0.v - r1.v; }, r0, r1); } break;
+                else { V r0 = e[0].Vars[e[0].Vars.Length - 1], r1 = e[1].Vars[e[1].Vars.Length - 1]; Add(o, c, delegate { return r0.v - r1.v; }, r0, r1); } break;
             case CT.Tan:
+                if (e[1] is Elli) { Line T = (Line)e[0]; Elli E = (Elli)e[1]; Add(o, c, delegate { return sg * G.Side(T, E.c.x, E.c.y) - E.Reach(T.b.x - T.a.x, T.b.y - T.a.y); }, T, E); break; }
                 P s = Shared(e[0], e[1]); Round R = (Round)e[1]; Line L = e[0] as Line; Round Q = e[0] as Round;
                 if (L != null && s != null) Add(o, c, delegate { return ((R.c.x - s.x) * (L.b.x - L.a.x) + (R.c.y - s.y) * (L.b.y - L.a.y)) / Math.Max(L.Len, 1e-12); }, L, R.c);
                 else if (L != null) Add(o, c, delegate { return sg * G.Side(L, R.c.x, R.c.y) - R.r; }, L, R.c, R.R);
@@ -46,6 +48,7 @@ public static class Solver {
                 break;
             case CT.On:
                 if (e[0] is Line) Add(o, c, delegate { return G.Side((Line)e[0], p[0].x, p[0].y); }, p[0], e[0]);
+                else if (e[0] is Elli) Add(o, c, delegate { return ((Elli)e[0]).Side(p[0].x, p[0].y); }, p[0], e[0]);
                 else { Round r = (Round)e[0]; Add(o, c, delegate { return G.Hyp(p[0].x - r.c.x, p[0].y - r.c.y) - r.r; }, p[0], r.c, r.R); } break;
             case CT.Mid: Line m = (Line)e[0];
                 Add(o, c, delegate { return p[0].x - (m.a.x + m.b.x) / 2; }, p[0].X, m.a.X, m.b.X);
@@ -54,6 +57,12 @@ public static class Solver {
                 Add(o, c, delegate { return G.Side(x, (p[0].x + p[1].x) / 2, (p[0].y + p[1].y) / 2); }, p[0], p[1], x);
                 Add(o, c, delegate { return ((p[1].x - p[0].x) * (x.b.x - x.a.x) + (p[1].y - p[0].y) * (x.b.y - x.a.y)) / Math.Max(x.Len, 1e-12); }, p[0], p[1], x); break;
             case CT.EqOff: Add(o, c, delegate { return Off(e[0], e[1]) - Off(e[2], e[3]); }, e[0], e[1], e[2], e[3]); break;
+            case CT.MirEl: Elli m0 = (Elli)e[0], m1 = (Elli)e[1]; Line ml = (Line)e[2];
+                Add(o, c, delegate { double dx = ml.b.x - ml.a.x, dy = ml.b.y - ml.a.y, n = Math.Max(dx * dx + dy * dy, 1e-18), d = 2 * (m0.U.v * dx + m0.W.v * dy) / n; return d * dx - m0.U.v - m1.U.v; }, m0.U, m0.W, m1.U, ml);
+                Add(o, c, delegate { double dx = ml.b.x - ml.a.x, dy = ml.b.y - ml.a.y, n = Math.Max(dx * dx + dy * dy, 1e-18), d = 2 * (m0.U.v * dx + m0.W.v * dy) / n; return d * dy - m0.W.v - m1.W.v; }, m0.U, m0.W, m1.W, ml);
+                Add(o, c, delegate { return m0.b - m1.b; }, m0.R, m1.R); break;
+            case CT.DEa: Add(o, c, delegate { return c.Measure() - c.v; }, ((Elli)e[0]).U, ((Elli)e[0]).W); break;
+            case CT.DEb: Add(o, c, delegate { return c.Measure() - c.v; }, ((Elli)e[0]).R); break;
             case CT.DLin: case CT.DX: case CT.DY: Add(o, c, delegate { return c.Measure() - c.v; }, p[0], p[1]); break;
             case CT.DPL: Add(o, c, delegate { return c.Measure() - c.v; }, p[0], e[0]); break;
             case CT.DR: case CT.DD: Add(o, c, delegate { return c.Measure() - c.v; }, ((Round)e[0]).R); break;
@@ -176,7 +185,7 @@ public static class Solver {
     // Mark which coordinates are fully pinned down. Returns the remaining degrees of freedom.
     public static int Analyze(Sketch s) {
         List<V> all = new List<V>(); foreach (P p in s.pts) { all.Add(p.X); all.Add(p.Y); }
-        foreach (Ent e in s.ents) if (e is Round) all.Add(((Round)e).R);
+        foreach (Ent e in s.ents) all.AddRange(e.Vars);
         int free = 0; foreach (V v in all) { v.det = v.fix; if (!v.fix) free++; }
         foreach (List<Eq> comp in Build(s)) {
             if (comp.Count > 400) continue;

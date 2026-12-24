@@ -16,6 +16,12 @@ public static class Dxf {
         Action<string, string> w = delegate(string c, string v) { b.Append(c.PadLeft(3)).Append('\n').Append(v).Append('\n'); };
         foreach (Ent e in s.ents) {
             if (e.con) continue;
+            Elli q = e as Elli;
+            if (q != null) {                                 // DXF wants the longer axis first
+                bool sw = q.b > q.a; double ax = sw ? -q.W.v * q.b / q.a : q.U.v, ay = sw ? q.U.v * q.b / q.a : q.W.v, ratio = Math.Min(1, sw ? q.a / q.b : q.b / q.a);
+                w("0", "ELLIPSE"); w("5", (h++).ToString("X")); w("330", "17"); w("100", "AcDbEntity"); w("8", "0"); w("100", "AcDbEllipse"); w("10", N(q.c.x * k)); w("20", N(q.c.y * k)); w("30", "0.0");
+                w("11", N(ax * k)); w("21", N(ay * k)); w("31", "0.0"); w("210", "0.0"); w("220", "0.0"); w("230", "1.0"); w("40", N(ratio)); w("41", "0.0"); w("42", "6.283185307179586"); continue;
+            }
             Line l = e as Line; Round r = e as Round; Pt p = e as Pt; P o = l != null ? l.a : r != null ? r.c : p.p;
             w("0", l != null ? "LINE" : e is Arc ? "ARC" : r != null ? "CIRCLE" : "POINT"); w("5", (h++).ToString("X")); w("330", "17"); w("100", "AcDbEntity"); w("8", "0");
             w("100", l != null ? "AcDbLine" : r != null ? "AcDbCircle" : "AcDbPoint"); w("10", N(o.x * k)); w("20", N(o.y * k)); w("30", "0.0");
@@ -94,7 +100,9 @@ public static class Dxf {
                     if (flat) R.Poly(u, (fl & 1) != 0); else skip++; break;
                 case "SEQEND": case "ENDSEC": case "EOF": break;
                 case "ELLIPSE":
-                    double ex = r.D(11, 1), ey = r.D(21, 0), ra = r.D(40, 1) * (m ? -1 : 1), t0 = r.D(41, 0), t1 = r.D(42, G.TAU); if (t1 <= t0) t1 += G.TAU; approx = true;
+                    double ex = r.D(11, 1), ey = r.D(21, 0), ra = r.D(40, 1) * (m ? -1 : 1), t0 = r.D(41, 0), t1 = r.D(42, G.TAU); if (t1 <= t0) t1 += G.TAU;
+                    if (t1 - t0 > G.TAU - 1e-6 && Math.Abs(ra) > 1e-4 && G.Hyp(ex, ey) * k > 1e-6) { R.s.ents.Add(new Elli(new P(r.D(10, 0) * k, r.D(20, 0) * k), ex * k, ey * k, G.Hyp(ex, ey) * Math.Abs(ra) * k)); break; }
+                    approx = true;
                     List<double[]> ep = new List<double[]>(); int en = Math.Max(12, (int)(128 * (t1 - t0) / G.TAU));
                     for (int j = 0; j <= en; j++) { double a = t0 + (t1 - t0) * j / en, c = Math.Cos(a), q = Math.Sin(a) * ra; ep.Add(new double[] { (r.D(10, 0) + ex * c - ey * q) * k, (r.D(20, 0) + ey * c + ex * q) * k, 0 }); }
                     R.Poly(ep, false); break;
@@ -103,7 +111,7 @@ public static class Dxf {
             }
         }
         R.s.Cleanup(); Solver.Solve(R.s);
-        note = (approx ? "Curved splines/ellipses became short line segments. " : "") + (skip > 0 ? skip + " unsupported item(s) skipped (text, blocks, etc.)." : ""); return R.s;
+        note = (approx ? "Splines and partial ovals became short line segments. " : "") + (skip > 0 ? skip + " unsupported item(s) skipped (text, blocks, etc.)." : ""); return R.s;
     }
     static List<double[]> Spline(Rec r, double k) {
         List<double> x = r.All(10), y = r.All(20), kn = r.All(40), w = r.All(41); int d = (int)r.D(71, 3), n = x.Count; List<double[]> o = new List<double[]>();

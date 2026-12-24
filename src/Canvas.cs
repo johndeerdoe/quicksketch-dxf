@@ -57,11 +57,11 @@ public partial class Canvas : Control {
     void FindLoops() {
         loops.Clear(); Dictionary<P, List<Ent>> at = new Dictionary<P, List<Ent>>(); HashSet<Ent> seen = new HashSet<Ent>();
         foreach (Ent e in s.ents) {
-            if (e.con || e is Pt) continue; if (e is Circ) { List<KeyValuePair<Ent, bool>> o = new List<KeyValuePair<Ent, bool>>(); o.Add(new KeyValuePair<Ent, bool>(e, false)); loops.Add(o); continue; }
+            if (e.con || e is Pt) continue; if (e.Closed) { List<KeyValuePair<Ent, bool>> o = new List<KeyValuePair<Ent, bool>>(); o.Add(new KeyValuePair<Ent, bool>(e, false)); loops.Add(o); continue; }
             foreach (P p in Ends(e)) { List<Ent> l; if (!at.TryGetValue(p, out l)) at[p] = l = new List<Ent>(); l.Add(e); }
         }
         foreach (Ent e0 in s.ents) {
-            if (e0.con || e0 is Pt || e0 is Circ || seen.Contains(e0)) continue; List<KeyValuePair<Ent, bool>> o = new List<KeyValuePair<Ent, bool>>(); Ent e = e0; P st = Ends(e0)[0], p = st; bool ok = false;
+            if (e0.con || e0 is Pt || e0.Closed || seen.Contains(e0)) continue; List<KeyValuePair<Ent, bool>> o = new List<KeyValuePair<Ent, bool>>(); Ent e = e0; P st = Ends(e0)[0], p = st; bool ok = false;
             while (true) { bool rev = Ends(e)[0] != p; seen.Add(e); o.Add(new KeyValuePair<Ent, bool>(e, rev)); p = Ends(e)[rev ? 0 : 1]; List<Ent> l = at[p]; if (l.Count != 2) break; if (p == st) { ok = true; break; } e = l[0] == e ? l[1] : l[0]; if (seen.Contains(e)) break; }
             if (ok) loops.Add(o);
         }
@@ -85,10 +85,11 @@ public partial class Canvas : Control {
             case "rect": return n == 0 ? "Rectangle: click the first corner" : "Click the opposite corner, or type width, Tab, height, Enter"; case "crect": return n == 0 ? "Centre rectangle: click the centre" : "Click a corner, or type width, Tab, height, Enter";
             case "circle": return n == 0 ? "Circle: click the centre" : "Click the edge, or type a diameter and Enter"; case "arc3": return n == 0 ? "3-point arc: click the start" : n == 1 ? "Click the end" : "Click a point on the arc, or type a radius";
             case "arcc": return n == 0 ? "Centre arc: click the centre" : n == 1 ? "Click the start, or type a radius" : "Sweep round and click, or type an angle"; case "slot": return n == 0 ? "Slot: click the first centre" : n == 1 ? "Click the second centre, or type a length" : "Click the width, or type it";
+            case "ellipse": return n == 0 ? "Oval: click the centre" : n == 1 ? "Click the end of the width, or type the full width and Enter" : "Click the height, or type the full height and Enter";
             case "poly": return n == 0 ? "Polygon: click the centre" : "Click a corner, or type radius, Tab, number of sides"; case "point": return "Point: click to place"; case "trim": return "Trim: click the piece to remove"; case "offset": return chain == null ? "Offset: click an edge" : "Pick the side and click, or type a distance and Enter";
             case "fillet": return "Fillet: type a radius, then click corners"; case "mirror": return mirrorPick ? "Mirror: click the mirror line" : "Mirror: click the shapes to copy, then press Enter"; case "dim": return picks.Count == 0 ? "Dimension: click a line, circle or point" : "Click to place, or click a second item"; case "paste": return "Click to place the copy. Esc ends";
         }
-        if (sel.Count == 1) foreach (object o in sel) { Line l = o as Line; Round r = o as Round; if (l != null) return "Line  length " + Fmt(l.Len) + "   angle " + FmtA(Math.Atan2(l.b.y - l.a.y, l.b.x - l.a.x)) + "\u00B0"; if (r != null) return (r is Arc ? "Arc  radius " + Fmt(r.r) + "   sweep " + FmtA(((Arc)r).Sweep) + "\u00B0" : "Circle  diameter " + Fmt(2 * r.r)); if (o is P) return "Point  " + Fmt(((P)o).x) + ", " + Fmt(((P)o).y); if (o is Con && ((Con)o).IsDim) return "Dimension: double-click to change it"; }
+        if (sel.Count == 1) foreach (object o in sel) { Elli z = o as Elli; if (z != null) return "Oval  " + Fmt(2 * z.a) + " x " + Fmt(2 * z.b) + "   angle " + FmtA(Math.Atan2(z.W.v, z.U.v)) + "\u00B0"; Line l = o as Line; Round r = o as Round; if (l != null) return "Line  length " + Fmt(l.Len) + "   angle " + FmtA(Math.Atan2(l.b.y - l.a.y, l.b.x - l.a.x)) + "\u00B0"; if (r != null) return (r is Arc ? "Arc  radius " + Fmt(r.r) + "   sweep " + FmtA(((Arc)r).Sweep) + "\u00B0" : "Circle  diameter " + Fmt(2 * r.r)); if (o is P) return "Point  " + Fmt(((P)o).x) + ", " + Fmt(((P)o).y); if (o is Con && ((Con)o).IsDim) return "Dimension: double-click to change it"; }
         return sel.Count > 1 ? sel.Count + " selected. Drag to move, Del to delete, X for construction" : "Click or drag a box to select. Drag geometry to reshape it. Double-click a dimension to edit";
     }
     public bool DoKey(Keys key) {
@@ -113,7 +114,7 @@ public partial class Canvas : Control {
         }
         if (typing) return true;
         switch (char.ToLower(c)) {
-            case 'l': SetTool("line"); break; case 'r': SetTool(tool == "rect" ? "crect" : "rect"); break; case 'c': SetTool("circle"); break; case 'a': SetTool(tool == "arc3" ? "arcc" : "arc3"); break; case 's': SetTool("slot"); break; case 'g': SetTool("poly"); break; case 'p': SetTool("point"); break;
+            case 'l': SetTool("line"); break; case 'r': SetTool(tool == "rect" ? "crect" : "rect"); break; case 'c': SetTool("circle"); break; case 'a': SetTool(tool == "arc3" ? "arcc" : "arc3"); break; case 's': SetTool("slot"); break; case 'e': SetTool("ellipse"); break; case 'g': SetTool("poly"); break; case 'p': SetTool("point"); break;
             case 'd': SetTool("dim"); break; case 't': SetTool("trim"); break; case 'o': SetTool("offset"); break; case 'f': SetTool("fillet"); break; case 'm': SetTool("mirror"); break; case 'h': SetTool("c:hv"); break; case 'v': SetTool("select"); break; case 'x': ToggleCon(); break; default: return false;
         }
         return true;
@@ -153,7 +154,7 @@ public partial class Canvas : Control {
         }
         if (tool == "trim") { Ent e = Hit(x, y, false, false) as Ent; if (e != null) Trim(e, wx, wy); return; }
         if (tool == "fillet") { double r; string why; if (!Typed(0, out r) || r <= 0) { Say("Type a radius first"); return; } P p = Corner(wx, wy); if (p == null) { Say("Point at a corner where two lines meet"); return; } if (!Fillet(p, r, true, null, out why)) { if (why != null && msg == "") Say(why); } fresh = true; return; }
-        if (tool == "offset") { if (chain == null) { Ent e = Hit(x, y, false, false) as Ent; if (e != null && !(e is Pt)) { PickChain(e); Stage(); Fire(); } } else DoOffset(); Invalidate(); return; }
+        if (tool == "offset") { if (chain == null) { Ent e = Hit(x, y, false, false) as Ent; if (e is Elli) Say("Ovals can't be offset yet"); else if (e != null && !(e is Pt)) { PickChain(e); Stage(); Fire(); } } else DoOffset(); Invalidate(); return; }
         if (tool == "mirror") {
             Ent e = Hit(x, y, false, false) as Ent; if (mirrorPick) { if (e is Line) Mirror((Line)e); else Say("Click a straight line to mirror across"); } else if (e != null) { if (!sel.Remove(e)) sel.Add(e); } Invalidate(); return;
         }
@@ -186,7 +187,7 @@ public partial class Canvas : Control {
             if (down && moved && !boxSel) { if (dragDim != null) { dragDim.lx += wx - dragX; dragDim.ly += wy - dragY; dragX = wx; dragY = wy; } else if (downHit is P || downHit is Ent) DragGeo(wx, wy); }
             else if (!down) hover = Hit(x, y, true, true); cur = new Snap(wx, wy); Fire(); Invalidate(); return;
         }
-        Snap from = clicks.Count > 0 && (tool != "arcc" || clicks.Count == 1) && !(tool == "slot" && clicks.Count == 2) && tool != "rect" && tool != "crect" && tool != "circle" && tool != "arc3" || tool == "arc3" && clicks.Count == 1 ? clicks[clicks.Count - 1] : null;
+        Snap from = clicks.Count > 0 && (tool != "arcc" || clicks.Count == 1) && !((tool == "slot" || tool == "ellipse") && clicks.Count == 2) && tool != "rect" && tool != "crect" && tool != "circle" && tool != "arc3" || tool == "arc3" && clicks.Count == 1 ? clicks[clicks.Count - 1] : null;
         if (tool == "trim" || tool == "offset" || tool == "mirror") { hover = chain != null ? null : Hit(x, y, false, false); cur = new Snap(wx, wy); }
         else if (tool == "dim" || tool.StartsWith("c:")) { hover = Hit(x, y, !(tool == "c:par" || tool == "c:perp" || tool == "c:eq" || tool == "c:tan" || tool == "c:conc"), false); cur = new Snap(wx, wy); dimPrev = tool == "dim" && picks.Count > 0 ? DimFor(wx, wy) : null; }
         else if (tool == "fillet") { hover = Corner(wx, wy); cur = new Snap(wx, wy); }
@@ -196,20 +197,26 @@ public partial class Canvas : Control {
     void DragGeo(double wx, double wy) {
         if (drag == null) {
             drag = new Dictionary<V, double>(); good = Vals(); List<object> l = new List<object>(); if (sel.Contains(downHit) && sel.Count > 1) l.AddRange(sel); else l.Add(downHit);
-            foreach (object o in l) { if (o is P) Grab((P)o); else if (o is Circ && l.Count == 1) drag[((Circ)o).R] = ((Circ)o).r; else if (o is Ent) foreach (P p in ((Ent)o).Pts) Grab(p); }
+            foreach (object o in l) { if (o is P) Grab((P)o); else if (o is Circ && l.Count == 1) drag[((Circ)o).R] = ((Circ)o).r; else if (o is Elli && l.Count == 1) { Elli z = (Elli)o; double p, q; z.Local(dragX, dragY, out p, out q); if (Math.Abs(p) / z.a > .85) { drag[z.U] = z.U.v; drag[z.W] = z.W.v; ovalEnd = p < 0 ? -1 : 1; } else drag[z.R] = z.b; } else if (o is Ent) foreach (P p in ((Ent)o).Pts) Grab(p); }
         }
         double ddx = wx - dragX, ddy = wy - dragY; dropOn = null; P one = downHit as P; bool single = one != null && !(sel.Contains(one) && sel.Count > 1);
         if (single && !one.Fix) {
             HashSet<P> skip = new HashSet<P>(); skip.Add(one); foreach (Ent e in s.ents) if (Array.IndexOf(e.Pts, one) >= 0) foreach (P p in e.Pts) skip.Add(p);
             double bd = 10 * sc / k; if (!ctrl) foreach (P p in s.pts) if (!skip.Contains(p)) { double d = G.Hyp(p.x - wx, p.y - wy); if (d < bd) { bd = d; dropOn = p; } }
             double ox = drag[one.X], oy = drag[one.Y]; if (dropOn != null) { ddx = dropOn.x - ox; ddy = dropOn.y - oy; } else if (snapGrid && !ctrl) { double g = GridStep(); ddx = Math.Round((ox + ddx) / g) * g - ox; ddy = Math.Round((oy + ddy) / g) * g - oy; }
-        } else if (snapGrid && !ctrl && !(downHit is Circ && drag.Count == 1)) { double g = GridStep(); ddx = Math.Round(ddx / g) * g; ddy = Math.Round(ddy / g) * g; }
-        Circ ci = downHit as Circ;
+        } else if (snapGrid && !ctrl && !(downHit is Circ && drag.Count == 1) && !OvalDrag()) { double g = GridStep(); ddx = Math.Round(ddx / g) * g; ddy = Math.Round(ddy / g) * g; }
+        Circ ci = downHit as Circ; Elli oe = downHit as Elli;
         foreach (KeyValuePair<V, double> q in drag) q.Key.w = 1e-4;
         if (ci != null && drag.Count == 1 && drag.ContainsKey(ci.R)) { if (!ci.R.fix) { double r = G.Hyp(wx - ci.c.x, wy - ci.c.y); if (snapGrid && !ctrl) { double g = GridStep() / 2; r = Math.Max(g, Math.Round(r / g) * g); } ci.R.v = Math.Max(1e-3, r); } }
+        else if (OvalDrag()) {                              // near the end: stretch and turn; elsewhere: change the height
+            double p, q, g = snapGrid && !ctrl ? GridStep() / 2 : 0;
+            if (drag.ContainsKey(oe.R)) { oe.Local(wx, wy, out p, out q); double t = Math.Abs(p) / oe.a, h = Math.Abs(q) / Math.Sqrt(1 - Math.Min(.8, t * t)); if (g > 0) h = Math.Max(g, Math.Round(h / g) * g); if (!oe.R.fix) oe.R.v = Math.Max(1e-3, h); }
+            else if (!oe.U.fix) { double u = (wx - oe.c.x) * ovalEnd, w = (wy - oe.c.y) * ovalEnd; if (g > 0) { u = Math.Round(u / g) * g; w = Math.Round(w / g) * g; } if (G.Hyp(u, w) > 1e-3) { oe.U.v = u; oe.W.v = w; } }
+        }
         else { HashSet<V> xs = new HashSet<V>(); foreach (P p in s.pts) xs.Add(p.X); foreach (KeyValuePair<V, double> q in drag) if (!q.Key.fix) q.Key.v = q.Value + (xs.Contains(q.Key) ? ddx : ddy); }
         bool ok = Solver.Solve(s) && !Degenerate(); foreach (KeyValuePair<V, double> q in drag) q.Key.w = 1; if (ok) good = Vals(); else Put(good);
     }
+    double ovalEnd = 1; bool OvalDrag() { Elli z = downHit as Elli; return z != null && (drag.ContainsKey(z.R) || drag.ContainsKey(z.U)); }
     void Grab(P p) { drag[p.X] = p.x; drag[p.Y] = p.y; }
 
     public void MUp(MouseButtons b, int x, int y) {
@@ -253,7 +260,7 @@ public partial class Canvas : Control {
     // ---------- painting
     PointF[] Curve(Ent e, double t0, double t1) {
         Line l = e as Line; double x, y; if (l != null) { PointF[] q = new PointF[2]; At(l, t0, out x, out y); q[0] = S(x, y); At(l, t1, out x, out y); q[1] = S(x, y); return q; }
-        double R = ((Round)e).r * k, st = R < 2 ? .8 : 2 * Math.Acos(Math.Max(.7, 1 - .15 / R)); if (t1 < t0) t1 += G.TAU; int n = (int)Math.Min(6000, Math.Max(3, Math.Ceiling((t1 - t0) / st))); PointF[] p = new PointF[n + 1]; for (int i = 0; i <= n; i++) { At(e, t0 + (t1 - t0) * i / n, out x, out y); p[i] = S(x, y); } return p;
+        double R = (e is Elli ? Math.Max(((Elli)e).a, ((Elli)e).b) : ((Round)e).r) * k, st = R < 2 ? .8 : 2 * Math.Acos(Math.Max(.7, 1 - .15 / R)); if (t1 < t0) t1 += G.TAU; int n = (int)Math.Min(6000, Math.Max(3, Math.Ceiling((t1 - t0) / st))); PointF[] p = new PointF[n + 1]; for (int i = 0; i <= n; i++) { At(e, t0 + (t1 - t0) * i / n, out x, out y); p[i] = S(x, y); } return p;
     }
     static double Full(Ent e) { return e is Line ? 1 : e is Arc ? ((Arc)e).Sweep : G.TAU; }
     void Stroke(Graphics g, Pen p, Ent e, double t0, double t1) {
@@ -287,7 +294,7 @@ public partial class Canvas : Control {
             for (int pass = 0; pass < 2; pass++) { double q = pass == 0 ? st : mj; for (double i = Math.Ceiling(WX(0) / q); i * q <= WX(Width); i++) { float p = (float)SX(i * q); g.DrawLine(pass == 0 ? a : i == 0 ? y : b, p, 0, p, Height); } for (double i = Math.Ceiling(WY(Height) / q); i * q <= WY(0); i++) { float p = (float)SY(i * q); g.DrawLine(pass == 0 ? a : i == 0 ? x : b, 0, p, Width, p); } }
     }
     void Points(Graphics g, HashSet<object> hot) {
-        HashSet<P> cen = new HashSet<P>(), alone = new HashSet<P>(); foreach (Ent e in s.ents) { if (e is Round) cen.Add(((Round)e).c); if (e is Pt) alone.Add(((Pt)e).p); }
+        HashSet<P> cen = new HashSet<P>(), alone = new HashSet<P>(); foreach (Ent e in s.ents) { if (G.Centre(e) != null) cen.Add(G.Centre(e)); if (e is Pt) alone.Add(((Pt)e).p); }
         using (Pen u = new Pen(Blue, 1.2f * sc), d = new Pen(Ink, 1.2f * sc), r = new Pen(Color.FromArgb(200, 60, 0), 1.4f * sc)) foreach (P p in s.pts) {
             PointF q = S(p.x, p.y); if (q.X < -9 || q.Y < -9 || q.X > Width + 9 || q.Y > Height + 9) continue; float z = 2.6f * sc; bool big = p == hover || sel.Contains(p) || hot.Contains(p); Pen pen = p.Det ? d : u;
             if (p == s.origin) { using (Pen o = new Pen(Color.FromArgb(120, 120, 120), 1.4f * sc)) g.DrawEllipse(o, q.X - 4 * sc, q.Y - 4 * sc, 8 * sc, 8 * sc); }
@@ -298,7 +305,7 @@ public partial class Canvas : Control {
     }
     void Glyphs(Graphics g) {
         Dictionary<object, int> cnt = new Dictionary<object, int>(); foreach (Con c in s.cons) {
-            if (c.IsDim || c.t == CT.EqOff || c.t == CT.On && c.p[0].deg == 0) continue; List<object> at = new List<object>(); foreach (Ent e in c.e) at.Add(e); if (c.t == CT.On || c.t == CT.Mid || c.e.Length == 0) { at.Clear(); at.Add(c.p[0]); } if (c.t == CT.Sym) { at.Clear(); at.Add(c.p[1]); } if (c.t == CT.Tan) { at.Clear(); object sh = Solver.Shared(c.e[0], c.e[1]); at.Add(sh ?? c.e[1]); }
+            if (c.IsDim || c.t == CT.EqOff || c.t == CT.MirEl || c.t == CT.On && c.p[0].deg == 0) continue; List<object> at = new List<object>(); foreach (Ent e in c.e) at.Add(e); if (c.t == CT.On || c.t == CT.Mid || c.e.Length == 0) { at.Clear(); at.Add(c.p[0]); } if (c.t == CT.Sym) { at.Clear(); at.Add(c.p[1]); } if (c.t == CT.Tan) { at.Clear(); object sh = Solver.Shared(c.e[0], c.e[1]); at.Add(sh ?? c.e[1]); }
             foreach (object o in at) {
                 double x, y; PointF n = new PointF(0, -1); if (o is P) { x = ((P)o).x; y = ((P)o).y; n = new PointF(.7f, .7f); } else { ((Ent)o).Mid(out x, out y); if (o is Line) { Line l = (Line)o; double L = Math.Max(l.Len, 1e-9); n = new PointF((float)((l.b.y - l.a.y) / L), (float)((l.b.x - l.a.x) / L)); if (n.Y > .01f || Math.Abs(n.Y) <= .01f && n.X < 0) n = new PointF(-n.X, -n.Y); if (l.Len * k < 30 * sc) continue; } }
                 int i; cnt.TryGetValue(o, out i); cnt[o] = i + 1; PointF p = S(x, y); float w = 13 * sc; RectangleF r = new RectangleF(p.X + n.X * 14 * sc - w / 2 + (Math.Abs(n.Y) > .5 ? i * (w + 2 * sc) : 0), p.Y + n.Y * 14 * sc - w / 2 + (Math.Abs(n.Y) > .5 ? 0 : i * (w + 2 * sc)), w, w);
@@ -317,7 +324,8 @@ public partial class Canvas : Control {
                 P ce = new P(ax, ay); Arc q = new Arc(ce, new P(ax + R * Math.Cos(st), ay + R * Math.Sin(st)), new P(ax + R * Math.Cos(st + sw), ay + R * Math.Sin(st + sw)), R); if (sw > 1e-6) { Stroke(g, p, q, 0, q.Sweep); Arrow(g, b, S(q.a.x, q.a.y), Math.Sin(st), Math.Cos(st)); Arrow(g, b, S(q.b.x, q.b.y), -Math.Sin(st + sw), -Math.Cos(st + sw)); }
                 if (m == null) g.DrawLine(p, S(ax, ay), S(ax + R * 1.15, ay));
             } else {
-                double x0 = c.p[0].x, y0 = c.p[0].y, x1, y1, ux, uy; if (c.t == CT.DPL) G.Foot((Line)c.e[0], x0, y0, out x1, out y1); else { x1 = c.p[1].x; y1 = c.p[1].y; }
+                double x0, y0, x1, y1, ux, uy; Elli z0 = c.e.Length > 0 ? c.e[0] as Elli : null; if (z0 != null) { double m = c.t == CT.DEa ? z0.a : 0, n = c.t == CT.DEa ? 0 : z0.b; z0.World(-m, -n, out x0, out y0); z0.World(m, n, out x1, out y1); } else { x0 = c.p[0].x; y0 = c.p[0].y; x1 = y1 = 0; }
+                if (z0 != null) { } else if (c.t == CT.DPL) G.Foot((Line)c.e[0], x0, y0, out x1, out y1); else { x1 = c.p[1].x; y1 = c.p[1].y; }
                 if (c.t == CT.DX) { ux = 1; uy = 0; } else if (c.t == CT.DY) { ux = 0; uy = 1; } else { double d = Math.Max(G.Hyp(x1 - x0, y1 - y0), 1e-12); ux = (x1 - x0) / d; uy = (y1 - y0) / d; }
                 double nx = -uy, ny = ux, lx = ax + c.lx, ly = ay + c.ly, o0 = (lx - x0) * nx + (ly - y0) * ny, o1 = (lx - x1) * nx + (ly - y1) * ny; PointF a = S(x0, y0), b2 = S(x1, y1), p0 = S(x0 + nx * o0, y0 + ny * o0), p1 = S(x1 + nx * o1, y1 + ny * o1);
                 using (Pen f = new Pen(Color.FromArgb(150, col), 1f * sc)) { g.DrawLine(f, a, p0); g.DrawLine(f, b2, p1); } g.DrawLine(p, p0, p1); double len = G.Hyp(p1.X - p0.X, p1.Y - p0.Y), vx_ = p1.X - p0.X, vy_ = p1.Y - p0.Y; double sg = len < 26 * sc ? -1 : 1; Arrow(g, b, p0, -vx_ * sg, -vy_ * sg); Arrow(g, b, p1, vx_ * sg, vy_ * sg);
@@ -347,7 +355,7 @@ public partial class Canvas : Control {
         g.DrawString(kind, Font, Brushes.DimGray, q.X + 9 * sc, q.Y - 22 * sc);
     }
     void Help(Graphics g) {
-        string[] l = { "DRAW", "L  Line (drag from the last point = tangent arc)", "R  Rectangle  (R again = from centre)", "C  Circle", "A  3-point arc  (A again = centre arc)", "S  Slot", "G  Polygon", "P  Point", "X  Construction line on/off", "", "TYPE SIZES WHILE DRAWING", "Just type a number.  Tab = next box.  Enter = accept", "Works: 25.4/2   10mm   1 1/2   3/8\"", "Hold Ctrl = no snapping",
+        string[] l = { "DRAW", "L  Line (drag from the last point = tangent arc)", "R  Rectangle  (R again = from centre)", "C  Circle      E  Oval", "A  3-point arc  (A again = centre arc)", "S  Slot", "G  Polygon", "P  Point", "X  Construction line on/off", "", "TYPE SIZES WHILE DRAWING", "Just type a number.  Tab = next box.  Enter = accept", "Works: 25.4/2   10mm   1 1/2   3/8\"", "Hold Ctrl = no snapping",
             "CHANGE", "D  Dimension (double-click it later to edit)", "T  Trim", "O  Offset", "F  Fillet (round a corner)", "M  Mirror", "H  Horizontal / vertical", "Ctrl+C / Ctrl+V  Copy, paste", "Ctrl+Z / Ctrl+Y  Undo, redo", "Del  Delete        Esc  Finish / cancel", "VIEW", "Wheel  Zoom        Middle or right drag  Pan", "F6 or double middle-click  Zoom to fit", "Blue = can still move.  Black = fully defined.  Hollow dot = open end" };
         float w = 800 * sc, h = 330 * sc, z = Math.Min(1, Math.Min((Width - 20) / w, (Height - 20) / h)); GraphicsState st = g.Save(); g.TranslateTransform((Width - w * z) / 2, (Height - h * z) / 2); g.ScaleTransform(z, z);
         using (Brush b = new SolidBrush(Color.FromArgb(248, 255, 255, 255))) g.FillRectangle(b, 0, 0, w, h); using (Pen p = new Pen(Color.Silver)) g.DrawRectangle(p, 0, 0, w, h); using (Font f = new Font(Font, FontStyle.Bold)) for (int i = 0; i < l.Length; i++) { bool hd = l[i].Length > 2 && l[i] == l[i].ToUpper() && char.IsLetter(l[i][1]); g.DrawString(l[i], hd ? f : Font, hd ? Brushes.SteelBlue : Brushes.Black, (i < 14 ? 18 : 380) * sc, (14 + (i % 14) * 21.5f) * sc); } g.Restore(st);

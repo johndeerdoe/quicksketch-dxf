@@ -18,7 +18,7 @@ The app isn't code-signed, so Windows may show an "unknown publisher" warning. I
 
 ## What it does
 
-- **Draw:** lines, tangent arcs, rectangles, circles, arcs, slots, polygons, points, construction lines
+- **Draw:** lines, tangent arcs, rectangles, circles, ovals, arcs, slots, polygons, points, construction lines
 - **Type sizes while drawing:** `50`, `25.4/2`, `1 1/2`, `3/8"`, `10mm`. Tab moves to the next box, Enter accepts
 - **Dimensions that drive the shape:** double-click one to change it
 - **Constraints:** horizontal/vertical, coincident, tangent, equal, parallel, perpendicular, midpoint, concentric, symmetry, lock
@@ -30,10 +30,10 @@ Press **F1** in the app for all the shortcuts.
 
 ## Files
 
-- **.dxf** holds the shapes only (AutoCAD 2000 format: lines, arcs, circles, points). Construction lines are left out.
+- **.dxf** holds the shapes only (AutoCAD 2000 format: lines, arcs, circles, ovals, points). Ovals are saved as true ellipses, which a few older cutting programs can't read. Construction lines are left out.
 - **.qsk** is an editable sketch that keeps dimensions and constraints. Use Ctrl+Shift+S to save one.
 
-When opening other DXFs, splines and ellipses become short line segments. Text and blocks are skipped.
+When opening other DXFs, splines and partial ellipses become short line segments. Text and blocks are skipped.
 
 ## Build it
 

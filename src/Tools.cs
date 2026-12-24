@@ -39,6 +39,7 @@ public partial class Canvas {
             case "arc3": if (n == 1) Fields("Length", "Angle"); else if (n == 2) Fields("Radius"); break;
             case "arcc": if (n == 1) Fields("Radius", "Angle"); else if (n == 2) Fields("Angle"); break;
             case "slot": if (n == 1) Fields("Length", "Angle"); else if (n == 2) Fields("Width"); break;
+            case "ellipse": if (n == 1) Fields("Width", "Angle"); else if (n == 2) Fields("Height"); break;
             case "poly": if (n == 1) Fields("Radius", "Sides"); break;
             case "fillet": Fields("Radius"); flds[0].text = filletR; fresh = true; break;
             case "offset": if (chain != null) Fields("Distance"); break;
@@ -58,6 +59,7 @@ public partial class Canvas {
             if (G.Hyp(q[0] - x, q[1] - y) < tol) { o.x = q[0]; o.y = q[1]; o.on = near[i]; o.on2 = near[j]; o.kind = "Intersection"; HV(o, from, 1e-9); return o; }
         foreach (Ent e in near) {
             Line l = e as Line; if (l != null) { double a, b; l.Mid(out a, out b); if (G.Hyp(a - x, b - y) < tol) { o.x = a; o.y = b; o.mid = l; o.kind = "Midpoint"; HV(o, from, 1e-9); return o; } }
+            Elli el = e as Elli; if (el != null) for (int q = 0; q < 4; q++) { double a, b; el.World(q == 0 ? el.a : q == 2 ? -el.a : 0, q == 1 ? el.b : q == 3 ? -el.b : 0, out a, out b); if (G.Hyp(a - x, b - y) < tol) { o.x = a; o.y = b; o.on = el; o.kind = "Quadrant"; HV(o, from, 1e-9); return o; } }
             Round r = e as Round;
             if (r != null) for (int q = 0; q < 4; q++) { double a = r.c.x + r.r * (q == 0 ? 1 : q == 2 ? -1 : 0), b = r.c.y + r.r * (q == 1 ? 1 : q == 3 ? -1 : 0); if (G.Hyp(a - x, b - y) < tol && r.Dist(a, b) < 1e-6) { o.x = a; o.y = b; o.on = r; o.kind = "Quadrant"; HV(o, from, 1e-9); return o; } }
         }
@@ -94,12 +96,12 @@ public partial class Canvas {
                     double now = Math.Atan2(m.y - a.y, m.x - a.x); sweepAcc += G.Wrap(now - lastAng); lastAng = now; if (sweepAcc > G.TAU) sweepAcc -= G.TAU; if (sweepAcc < -G.TAU) sweepAcc += G.TAU;
                     flds[0].val = Math.Abs(sweepAcc); return m;
                 } break;
-            case "slot": if (clicks.Count == 2) {
+            case "slot": case "ellipse": if (clicks.Count == 2) {
                     double wd = 2 * Math.Abs(G.Side(new Line(new P(a.x, a.y), new P(b.x, b.y)), m.x, m.y)); flds[0].val = Typed(0, out v) ? Math.Abs(v) : wd; return m;
                 } break;
             case "offset": case "fillet": return m;
         }
-        t0 = Typed(0, out v); t1 = Typed(1, out w); flds[0].val = L; flds[1].val = an;
+        double hf = tool == "ellipse" ? .5 : 1; t0 = Typed(0, out v); t1 = Typed(1, out w); v *= hf; flds[0].val = L / hf; flds[1].val = an;
         if (t0 || t1) {
             double l = t0 ? Math.Abs(v) : L, g = t1 ? w : an; if (!t0 && t1) l = Math.Max(0, dx * Math.Cos(w) + dy * Math.Sin(w));
             r = new Snap(b.x + l * Math.Cos(g), b.y + l * Math.Sin(g)); if (!t1) { r.h = m.h; r.v = m.v; }
@@ -121,7 +123,7 @@ public partial class Canvas {
         if (tool == "point") { P p = Mk(c, commit); o.Add(new Pt(p)); return o; }
         if (n == 0) return o; Snap s0 = clicks[0], s1 = clicks[n - 1];
         switch (tool) {
-            case "line": case "arc3": case "slot":
+            case "line": case "arc3": case "slot": case "ellipse":
                 if (n == 1) {
                     if (G.Hyp(c.x - s0.x, c.y - s0.y) < 1e-6) return o; if (tool != "line" && commit) return o;
                     Line l = new Line(Mk(s0, commit), Mk(c, commit)); if (tool != "line") l.con = true; o.Add(l);
@@ -140,6 +142,11 @@ public partial class Canvas {
                     }
                     P a = Mk(s0, commit), b = Mk(s1, commit); Arc arc = left ? new Arc(new P(cx, cy), b, a, r) : new Arc(new P(cx, cy), a, b, r); o.Add(arc);
                     if (Has(0)) Dim(Con.E(CT.DR, arc), (c.x - cx) * .6, (c.y - cy) * .6); else if (commit && c.pt != null) pend.Add(Con.PE(CT.On, c.pt, arc)); return o;
+                }
+                if (tool == "ellipse") {
+                    double au = s1.x - s0.x, aw = s1.y - s0.y, la_ = G.Hyp(au, aw), eb = flds[0].val / 2; if (eb < 1e-6 || la_ < 1e-6) return o;
+                    Elli el = new Elli(Mk(s0, commit), au, aw, eb); o.Add(el); if (s1.h) pend.Add(Con.E(CT.Hor, el)); if (s1.v) pend.Add(Con.E(CT.Ver, el)); if (commit && s1.pt != null) pend.Add(Con.PE(CT.On, s1.pt, el));
+                    if (slotL) Dim(Con.E(CT.DEa, el), aw / la_ * (eb + off), -au / la_ * (eb + off)); if (Has(0)) Dim(Con.E(CT.DEb, el), au / la_ * (la_ + off), aw / la_ * (la_ + off)); return o;
                 }
                 double sl = G.Hyp(s1.x - s0.x, s1.y - s0.y), hw = flds[0].val / 2; if (hw < 1e-6 || sl < 1e-6) return o;
                 double ux = (s1.x - s0.x) / sl, uy = (s1.y - s0.y) / sl, px = -uy * hw, py = ux * hw; P c0 = Mk(s0, commit), c1 = Mk(s1, commit);
@@ -177,10 +184,10 @@ public partial class Canvas {
     void PlaceAt(Snap m) {
         int n = clicks.Count; Snap c = Adjust(m);
         for (int i = 0; i < flds.Count; i++) if (flds[i].text != "" && !Has(i)) { Say("Can't read \"" + flds[i].text + "\" - check the " + flds[i].name.ToLower()); return; }
-        int need = tool == "point" ? 0 : tool == "arc3" || tool == "arcc" || tool == "slot" ? 2 : 1;
+        int need = tool == "point" ? 0 : tool == "arc3" || tool == "arcc" || tool == "slot" || tool == "ellipse" ? 2 : 1;
         if (n < need) {
             if (n > 0 && G.Hyp(c.x - clicks[n - 1].x, c.y - clicks[n - 1].y) < 1e-6) return;
-            if (n == 1) { slotL = tool == "slot" && Has(0); arcR = tool == "arcc" && Has(0); if (tool == "arcc") { lastAng = Math.Atan2(c.y - clicks[0].y, c.x - clicks[0].x); sweepAcc = 0; } }
+            if (n == 1) { slotL = (tool == "slot" || tool == "ellipse") && Has(0); arcR = tool == "arcc" && Has(0); if (tool == "arcc") { lastAng = Math.Atan2(c.y - clicks[0].y, c.x - clicks[0].x); sweepAcc = 0; } }
             clicks.Add(c); if (tool == "line" && n == 0) { lastSeg = null; if (c.pt != null) foreach (Ent e in s.ents) if ((e is Line || e is Arc) && !e.con && Array.IndexOf(e.Pts, c.pt) >= (e is Arc ? 1 : 0)) lastSeg = e; }
             Stage(); return;
         }
@@ -210,7 +217,7 @@ public partial class Canvas {
 
     // ---------- trim
     bool TrimSpan(Ent e, double x, double y, out double lo, out double hi, out List<KeyValuePair<double, Ent>> cuts) {
-        cuts = new List<KeyValuePair<double, Ent>>(); lo = hi = 0; if (e is Pt) return false; bool ring = e is Circ; double full = e is Line ? 1 : e is Arc ? ((Arc)e).Sweep : G.TAU, unit = e is Line ? ((Line)e).Len : ((Round)e).r, eps = 1e-6 / unit;
+        cuts = new List<KeyValuePair<double, Ent>>(); lo = hi = 0; if (e is Pt || e is Elli) return false; bool ring = e is Circ; double full = e is Line ? 1 : e is Arc ? ((Arc)e).Sweep : G.TAU, unit = e is Line ? ((Line)e).Len : ((Round)e).r, eps = 1e-6 / unit;
         foreach (Ent q in s.ents) if (q != e && !(q is Pt)) foreach (double[] c in G.Cross(e, q, false)) { double t = G.Param(e, c[0], c[1]); if (ring || t > eps && t < full - eps) cuts.Add(new KeyValuePair<double, Ent>(t, q)); }
         cuts.Sort(delegate(KeyValuePair<double, Ent> a, KeyValuePair<double, Ent> b) { return a.Key.CompareTo(b.Key); });
         for (int i = cuts.Count - 1; i > 0; i--) if (cuts[i].Key - cuts[i - 1].Key < eps) cuts.RemoveAt(i);
@@ -222,6 +229,7 @@ public partial class Canvas {
     }
     static void At(Ent e, double t, out double x, out double y) {
         Line l = e as Line; if (l != null) { x = l.a.x + t * (l.b.x - l.a.x); y = l.a.y + t * (l.b.y - l.a.y); return; }
+        Elli o = e as Elli; if (o != null) { o.World(o.a * Math.Cos(t), o.b * Math.Sin(t), out x, out y); return; }
         Round r = (Round)e; double a = t + (e is Arc ? ((Arc)e).A0 : 0); x = r.c.x + r.r * Math.Cos(a); y = r.c.y + r.r * Math.Sin(a);
     }
     P CutPt(Ent e, double t, List<KeyValuePair<double, Ent>> cuts) {
@@ -229,6 +237,7 @@ public partial class Canvas {
         P n = new P(x, y); foreach (KeyValuePair<double, Ent> c in cuts) if (c.Key == t) pend.Add(Con.PE(CT.On, n, c.Value)); return n;
     }
     void Trim(Ent e, double x, double y) {
+        if (e is Elli) { Say("Ovals can't be trimmed yet, but they can trim other shapes. Press Del to remove one"); return; }
         double lo, hi; List<KeyValuePair<double, Ent>> cuts; pend.Clear(); pendDims.Clear(); if (!TrimSpan(e, x, y, out lo, out hi, out cuts)) { s.ents.Remove(e); Done(true); return; }
         List<Ent> add = new List<Ent>();
         if (cuts.Count == 0) s.ents.Remove(e);
@@ -247,7 +256,7 @@ public partial class Canvas {
     // ---------- fillet
     bool FilletCorner(P p, out Line a, out Line b) {
         a = b = null; int n = 0; if (p == null) return false;
-        foreach (Ent e in s.ents) { if (e.con) continue; if (Array.IndexOf(e.Pts, p) < 0 || e is Pt) continue; n++; if (e is Line) { if (a == null) a = (Line)e; else b = (Line)e; } } return n == 2 && b != null;
+        foreach (Ent e in s.ents) { if (e.con || e is Pt || e.Closed || Array.IndexOf(e.Pts, p) < 0) continue; n++; if (e is Line) { if (a == null) a = (Line)e; else b = (Line)e; } } return n == 2 && b != null;
     }
     bool Fillet(P p, double r, bool commit, List<Ent> prev, out string why) {
         Line a, b; why = "Point at a corner where two lines meet"; if (!FilletCorner(p, out a, out b)) return false;
@@ -269,7 +278,7 @@ public partial class Canvas {
         for (int dir = 0; dir < 2 && !chainClosed; dir++) {
             while (true) {
                 Ent t = dir == 0 ? chain[chain.Count - 1] : chain[0]; bool rv = dir == 0 ? chainRev[chain.Count - 1] : chainRev[0]; P[] q = Ends(t); P at = dir == 0 ? q[rv ? 0 : 1] : q[rv ? 1 : 0]; Ent nx = null; int cnt = 0;
-                foreach (Ent g in s.ents) if (!(g is Pt) && !(g is Circ) && g != t && g.con == e.con && Array.IndexOf(Ends(g), at) >= 0) { nx = g; cnt++; }
+                foreach (Ent g in s.ents) if (!(g is Pt) && !g.Closed && g != t && g.con == e.con && Array.IndexOf(Ends(g), at) >= 0) { nx = g; cnt++; }
                 if (cnt != 1) break; if (nx == chain[0] && dir == 0 || nx == chain[chain.Count - 1] && dir == 1) { chainClosed = chain.Count > 1; break; } if (chain.Contains(nx)) break;
                 if (dir == 0) { chain.Add(nx); chainRev.Add(Ends(nx)[1] == at); } else { chain.Insert(0, nx); chainRev.Insert(0, Ends(nx)[0] == at); }
             }
@@ -320,7 +329,7 @@ public partial class Canvas {
         };
         foreach (object x in sel) {
             Ent e = x as Ent, n = null; if (e == null || e == m) continue;
-            if (e is Line) n = new Line(f(((Line)e).a), f(((Line)e).b)); else if (e is Circ) n = new Circ(f(((Circ)e).c), ((Circ)e).r); else if (e is Arc) { Arc a = (Arc)e; n = new Arc(f(a.c), f(a.b), f(a.a), a.r); } else n = new Pt(f(((Pt)e).p));
+            if (e is Line) n = new Line(f(((Line)e).a), f(((Line)e).b)); else if (e is Circ) n = new Circ(f(((Circ)e).c), ((Circ)e).r); else if (e is Arc) { Arc a = (Arc)e; n = new Arc(f(a.c), f(a.b), f(a.a), a.r); } else if (e is Elli) { Elli q = (Elli)e; double dx = m.b.x - m.a.x, dy = m.b.y - m.a.y, d = 2 * (q.U.v * dx + q.W.v * dy) / (dx * dx + dy * dy); n = new Elli(f(q.c), d * dx - q.U.v, d * dy - q.W.v, q.b); if (((Elli)n).c == q.c) continue; pend.Add(Con.E(CT.MirEl, e, n, m)); } else n = new Pt(f(((Pt)e).p));
             if (e is Circ) { if (((Circ)n).c == ((Circ)e).c) continue; pend.Add(Con.E(CT.Eq, e, n)); }
             if (e is Pt && ((Pt)n).p == ((Pt)e).p || e is Line && ((Line)n).a == ((Line)e).a && ((Line)n).b == ((Line)e).b) continue;
             n.con = e.con; o.Add(n);
@@ -341,18 +350,19 @@ public partial class Canvas {
     Con BuildCon(string t, List<object> k, out bool done) {
         done = false; List<P> p = new List<P>(); List<Ent> e = new List<Ent>(); foreach (object o in k) { if (o is P) p.Add((P)o); else if (o is Pt) p.Add(((Pt)o).p); else if (o is Ent) e.Add((Ent)o); }
         Line l0 = e.Count > 0 ? e[0] as Line : null, l1 = e.Count > 1 ? e[1] as Line : null; Round r0 = e.Count > 0 ? e[0] as Round : null, r1 = e.Count > 1 ? e[1] as Round : null;
+        Elli z0 = e.Count > 0 ? e[0] as Elli : null, z1 = e.Count > 1 ? e[1] as Elli : null;
         switch (t) {
-            case "hv": if (l0 != null) return Con.E(Math.Abs(l0.b.x - l0.a.x) >= Math.Abs(l0.b.y - l0.a.y) ? CT.Hor : CT.Ver, l0); if (p.Count == 2) return Con.Pp(Math.Abs(p[1].x - p[0].x) >= Math.Abs(p[1].y - p[0].y) ? CT.Hor : CT.Ver, p[0], p[1]); break;
+            case "hv": if (z0 != null) return Con.E(Math.Abs(z0.U.v) >= Math.Abs(z0.W.v) ? CT.Hor : CT.Ver, z0); if (l0 != null) return Con.E(Math.Abs(l0.b.x - l0.a.x) >= Math.Abs(l0.b.y - l0.a.y) ? CT.Hor : CT.Ver, l0); if (p.Count == 2) return Con.Pp(Math.Abs(p[1].x - p[0].x) >= Math.Abs(p[1].y - p[0].y) ? CT.Hor : CT.Ver, p[0], p[1]); break;
             case "coin": if (p.Count == 2) { done = true; Merge(p[0], p[1]); } else if (p.Count == 1 && e.Count == 1 && Array.IndexOf(e[0].Pts, p[0]) < 0) return Con.PE(CT.On, p[0], e[0]); break;
             case "par": if (l1 != null && l0 != null) return Con.E(CT.Par, l0, l1); break;
             case "perp": if (l1 != null && l0 != null) return Con.E(CT.Perp, l0, l1); break;
             case "eq": if (l0 != null && l1 != null || r0 != null && r1 != null) return Con.E(CT.Eq, e[0], e[1]); break;
-            case "tan": if (l0 != null && r1 != null || r0 != null && r1 != null) return Con.E(CT.Tan, e[0], e[1]); if (r0 != null && l1 != null) return Con.E(CT.Tan, l1, r0); break;
-            case "conc": if (r0 != null && r1 != null) { done = true; Merge(r0.c, r1.c); } break;
+            case "tan": if (l0 != null && r1 != null || r0 != null && r1 != null) return Con.E(CT.Tan, e[0], e[1]); if (r0 != null && l1 != null) return Con.E(CT.Tan, l1, r0); if (l0 != null && z1 != null) return Con.E(CT.Tan, l0, z1); if (z0 != null && l1 != null) return Con.E(CT.Tan, l1, z0); break;
+            case "conc": if (e.Count == 2 && G.Centre(e[0]) != null && G.Centre(e[1]) != null) { done = true; Merge(G.Centre(e[0]), G.Centre(e[1])); } break;
             case "mid": if (p.Count == 1 && l0 != null && Array.IndexOf(l0.Pts, p[0]) < 0) return Con.PE(CT.Mid, p[0], l0); break;
             case "sym": if (p.Count == 2 && l0 != null) return new Con { t = CT.Sym, p = p.ToArray(), e = new Ent[] { l0 } }; break;
             case "fix":
-                if (p.Count + e.Count > 0) { List<V> vs = new List<V>(); foreach (P q in p) { vs.Add(q.X); vs.Add(q.Y); } foreach (Ent q in e) { foreach (P w in q.Pts) { vs.Add(w.X); vs.Add(w.Y); } if (q is Round) vs.Add(((Round)q).R); }
+                if (p.Count + e.Count > 0) { List<V> vs = new List<V>(); foreach (P q in p) { vs.Add(q.X); vs.Add(q.Y); } foreach (Ent q in e) { foreach (P w in q.Pts) { vs.Add(w.X); vs.Add(w.Y); } vs.AddRange(q.Vars); }
                     vs.Remove(s.origin.X); vs.Remove(s.origin.Y); bool on = vs.Exists(delegate(V v) { return !v.fix; }); foreach (V v in vs) v.fix = on; done = true; Say(on ? "Locked in place" : "Unlocked"); Done(true); } break;
         }
         return null;
@@ -364,9 +374,9 @@ public partial class Canvas {
             case "sym": return "Symmetry: click two points, then the centre line"; default: return "Lock: click a point or curve to lock / unlock it";
         }
     }
-    double[] Vals() { List<double> l = new List<double>(); foreach (P p in s.pts) { l.Add(p.x); l.Add(p.y); } foreach (Ent e in s.ents) if (e is Round) l.Add(((Round)e).r); return l.ToArray(); }
-    void Put(double[] d) { int i = 0; foreach (P p in s.pts) { p.X.v = d[i++]; p.Y.v = d[i++]; } foreach (Ent e in s.ents) if (e is Round) ((Round)e).R.v = d[i++]; }
-    bool Degenerate() { foreach (Ent e in s.ents) { if (e is Line && ((Line)e).Len < 1e-6) return true; if (e is Round && ((Round)e).r < 1e-6) return true; if (e is Arc && Same(((Arc)e).a, ((Arc)e).b)) return true; } return false; }
+    double[] Vals() { List<double> l = new List<double>(); foreach (P p in s.pts) { l.Add(p.x); l.Add(p.y); } foreach (Ent e in s.ents) foreach (V v in e.Vars) l.Add(v.v); return l.ToArray(); }
+    void Put(double[] d) { int i = 0; foreach (P p in s.pts) { p.X.v = d[i++]; p.Y.v = d[i++]; } foreach (Ent e in s.ents) foreach (V v in e.Vars) v.v = d[i++]; }
+    bool Degenerate() { foreach (Ent e in s.ents) { if (e is Line && ((Line)e).Len < 1e-6) return true; if (e is Round && ((Round)e).r < 1e-6) return true; if (e is Elli && (((Elli)e).a < 1e-6 || ((Elli)e).b < 1e-6)) return true; if (e is Arc && Same(((Arc)e).a, ((Arc)e).b)) return true; } return false; }
 
     public bool AddCon(Con c) {
         if (c.e.Length > 1 && c.e[0] == c.e[1]) return false; double[] old = Vals(); c.Orient(); if (c.IsDim) c.v = c.Measure(); s.cons.Add(c);
@@ -391,8 +401,8 @@ public partial class Canvas {
     // ---------- dimension tool
     Con DimFor(double mx, double my) {
         List<P> p = new List<P>(); List<Ent> e = new List<Ent>(); foreach (object o in picks) { if (o is P) p.Add((P)o); else if (o is Pt) p.Add(((Pt)o).p); else e.Add((Ent)o); } Con c = null;
-        foreach (Ent q in e.ToArray()) if (q is Round && picks.Count > 1) { e.Remove(q); p.Add(((Round)q).c); }
-        if (p.Count == 0 && e.Count == 1) { Line l = e[0] as Line; if (l != null) c = LinDim(l.a, l.b, mx, my); else c = Con.E(e[0] is Circ ? CT.DD : CT.DR, e[0]); }
+        foreach (Ent q in e.ToArray()) if (G.Centre(q) != null && picks.Count > 1) { e.Remove(q); p.Add(G.Centre(q)); }
+        if (p.Count == 0 && e.Count == 1) { Line l = e[0] as Line; Elli z = e[0] as Elli; if (l != null) c = LinDim(l.a, l.b, mx, my); else if (z != null) { double q, w; z.Local(mx, my, out q, out w); c = Con.E(Math.Abs(w) / z.b > Math.Abs(q) / z.a ? CT.DEa : CT.DEb, z); } else c = Con.E(e[0] is Circ ? CT.DD : CT.DR, e[0]); }
         else if (p.Count == 2) c = p[0] == p[1] ? null : LinDim(p[0], p[1], mx, my);
         else if (p.Count == 1 && e.Count == 1 && e[0] is Line) { if (Math.Abs(G.Side((Line)e[0], p[0].x, p[0].y)) > 1e-7) c = Con.PE(CT.DPL, p[0], e[0]); }
         else if (e.Count == 2) {

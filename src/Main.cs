@@ -10,7 +10,7 @@ using System.Windows.Forms;
 
 [assembly: AssemblyTitle("QuickSketch DXF")]
 [assembly: AssemblyProduct("QuickSketch DXF")]
-[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.1.0.0")]
 
 public static class Icons {
     public static string Of(CT t) { switch (t) { case CT.Hor: return "hor"; case CT.Ver: return "ver"; case CT.Par: return "par"; case CT.Perp: return "perp"; case CT.Eq: return "eq"; case CT.Tan: return "tan"; case CT.On: return "coin"; case CT.Mid: return "mid"; default: return "sym"; } }
@@ -25,6 +25,7 @@ public static class Icons {
                 case "rect": g.DrawRectangle(p, 4, 6, 16, 12); dot(4, 18); dot(20, 6); break;
                 case "crect": g.DrawRectangle(p, 4, 6, 16, 12); dot(12, 12); dot(20, 6); break;
                 case "circle": g.DrawEllipse(p, 4, 4, 16, 16); dot(12, 12); break;
+                case "ellipse": g.DrawEllipse(p, 2, 6, 20, 12); dot(12, 12); dot(22, 12); break;
                 case "arc3": g.DrawArc(p, 4, 6, 16, 18, 180, 180); dot(4, 15); dot(20, 15); dot(12, 6); break;
                 case "arcc": g.DrawArc(p, -8, 6, 26, 26, 270, 90); dot(5, 19); dot(5, 6); dot(18, 19); break;
                 case "slot": g.DrawArc(p, 3, 7, 10, 10, 90, 180); g.DrawArc(p, 11, 7, 10, 10, 270, 180); g.DrawLine(p, 8, 7, 16, 7); g.DrawLine(p, 8, 17, 16, 17); dot(8, 12); dot(16, 12); break;
@@ -90,7 +91,7 @@ public class MainForm : Form {
         bot.Dock = DockStyle.Bottom; bot.Height = (int)(24 * sc); bot.BackColor = Color.FromArgb(238, 240, 243); xy.Dock = DockStyle.Right; xy.Width = (int)(330 * sc); xy.TextAlign = ContentAlignment.MiddleRight; st.Dock = DockStyle.Fill; st.TextAlign = ContentAlignment.MiddleLeft; st.Padding = new Padding(6, 0, 0, 0); st.AutoEllipsis = true; bot.Controls.Add(st); bot.Controls.Add(xy);
         Controls.Add(cv); Controls.Add(side); Controls.Add(top); Controls.Add(bot);
         A("new", "New", "New drawing (Ctrl+N)", New); A("open", "Open", "Open a DXF or sketch (Ctrl+O)", Open); A("save", "Save", "Save as DXF, or as an editable sketch (Ctrl+S)", delegate { Save(false); }); A("undo", "Undo", "Undo (Ctrl+Z)", cv.Undo); A("redo", "Redo", "Redo (Ctrl+Y)", cv.Redo); top.b.Add(new Btn { id = "-" });
-        T("select", "Select", "Select and drag (Esc)"); T("line", "Line", "Line (L)"); T("rect", "Rect", "Rectangle from corner to corner (R)"); T("crect", "Ctr Rect", "Rectangle from its centre (R twice)"); T("circle", "Circle", "Circle by diameter (C)"); T("arc3", "Arc", "Arc through 3 points (A)"); T("arcc", "Ctr Arc", "Arc from its centre (A twice)"); T("slot", "Slot", "Slot (S)"); T("poly", "Polygon", "Polygon (G)"); T("point", "Point", "Point (P)"); top.b.Add(new Btn { id = "-" });
+        T("select", "Select", "Select and drag (Esc)"); T("line", "Line", "Line (L)"); T("rect", "Rect", "Rectangle from corner to corner (R)"); T("crect", "Ctr Rect", "Rectangle from its centre (R twice)"); T("circle", "Circle", "Circle by diameter (C)"); T("ellipse", "Oval", "Oval by width and height (E)"); T("arc3", "Arc", "Arc through 3 points (A)"); T("arcc", "Ctr Arc", "Arc from its centre (A twice)"); T("slot", "Slot", "Slot (S)"); T("poly", "Polygon", "Polygon (G)"); T("point", "Point", "Point (P)"); top.b.Add(new Btn { id = "-" });
         T("trim", "Trim", "Trim away a piece (T)"); T("offset", "Offset", "Offset an outline (O)"); T("fillet", "Fillet", "Round a corner (F)"); T("mirror", "Mirror", "Mirror (M)"); top.b.Add(new Btn { id = "-" }); T("dim", "Dimension", "Add a dimension (D)"); A("fit", "Fit", "Zoom to fit (F6)", cv.Fit);
         H("CONSTRAINTS"); K("hv", "Horiz / Vert", "Make lines horizontal or vertical (H)"); K("coin", "Coincident", "Join a point to a point or curve"); K("tan", "Tangent", "Make curves flow smoothly"); K("eq", "Equal", "Make sizes equal"); K("par", "Parallel", "Make lines parallel"); K("perp", "Perpendicular", "Make lines square to each other"); K("mid", "Midpoint", "Put a point at the middle of a line"); K("conc", "Concentric", "Share one centre"); K("sym", "Symmetry", "Mirror two points about a line"); K("fix", "Lock", "Lock or unlock in place");
         H("OPTIONS"); C("Construction", "Draw guide lines that are left out of the DXF (X)", delegate { return cv.conMode; }, cv.ToggleCon); C("Snap to grid", "Snap to grid", delegate { return cv.snapGrid; }, delegate { cv.snapGrid ^= true; }); C("Show grid", "Show grid", delegate { return cv.showGrid; }, delegate { cv.showGrid ^= true; }); C("Constraints", "Show constraint symbols", delegate { return cv.showCons; }, delegate { cv.showCons ^= true; }); C("Dimensions", "Show dimensions", delegate { return cv.showDims; }, delegate { cv.showDims ^= true; }); C("Shade shapes", "Shade closed shapes", delegate { return cv.shade; }, delegate { cv.shade ^= true; }); C("Inches", "Work in inches instead of millimetres", delegate { return cv.s.inch; }, delegate { cv.SetInch(!cv.s.inch); });
